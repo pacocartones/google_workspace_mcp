@@ -1,0 +1,53 @@
+# Fork-only proof workflow: run the named tests N times on one commit, as upstream's
+# Pytest job installs them. Dispatch with -f ref=<sha> -f tests="<files or node ids>".
+name: proof-repeat
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to test
+        required: true
+      tests:
+        description: Test files or node ids, space-separated
+        required: true
+      count:
+        description: Number of runs
+        default: "10"
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --extra test --frozen
+      - run: git log -1 --format='HEAD is %H %s'
+      - name: Run the named tests N times
+        env:
+          TESTS: ${{ inputs.tests }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          passed=0
+          failed=0
+          for i in $(seq "$COUNT"); do
+            # shellcheck disable=SC2086 # TESTS is a space-separated list on purpose
+            if uv run pytest $TESTS -q -p no:cacheprovider; then
+              passed=$((passed + 1))
+            else
+              failed=$((failed + 1))
+            fi
+          done
+          echo "repeats: $passed passed, $failed failed of $COUNT"
+          echo "repeats: $passed passed, $failed failed of $COUNT" >> "$GITHUB_STEP_SUMMARY"
