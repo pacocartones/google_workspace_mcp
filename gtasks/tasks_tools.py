@@ -6,7 +6,7 @@ This module provides MCP tools for interacting with Google Tasks API.
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from mcp import Resource
@@ -48,11 +48,8 @@ def _adjust_due_max_for_tasks_api(due_max: str) -> str:
     """
     Compensate for the Google Tasks API treating dueMax as an exclusive bound.
 
-    The API stores due dates at day resolution (midnight UTC of the due date) and
-    compares using < dueMax, so to include tasks due on the requested date we send
-    midnight UTC of the following day. The time and offset are dropped first:
-    keeping them would let an end-of-day bound such as 23:59:59, or any negative
-    offset, also take in tasks due the following day.
+    The API stores due dates at day resolution and compares using < dueMax, so to
+    include tasks due on the requested date we bump the bound by one day.
     """
     try:
         parsed = datetime.fromisoformat(due_max.replace("Z", "+00:00"))
@@ -63,8 +60,13 @@ def _adjust_due_max_for_tasks_api(due_max: str) -> str:
         )
         return due_max
 
-    next_day = parsed.date() + timedelta(days=1)
-    return f"{next_day.isoformat()}T00:00:00Z"
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+
+    adjusted = parsed + timedelta(days=1)
+    if adjusted.tzinfo == timezone.utc:
+        return adjusted.isoformat().replace("+00:00", "Z")
+    return adjusted.isoformat()
 
 
 def _validate_rfc3339_date(due: str) -> None:
