@@ -1583,7 +1583,7 @@ async def _list_shared_drives_impl(
 def _import_title(file_name: str) -> str:
     """Drop a trailing file extension; keep other dots and any slashes."""
     base, _, ext = file_name.rpartition(".")
-    if base and ext.isalnum() and not ext.isdigit():
+    if base and ext.isalnum():
         return base
     return file_name
 
