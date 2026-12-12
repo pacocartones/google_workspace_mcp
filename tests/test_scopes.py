@@ -25,6 +25,7 @@ from auth.scopes import (
     DRIVE_FILE_SCOPE,
     DRIVE_READONLY_SCOPE,
     DRIVE_SCOPE,
+    FORMS_RESPONSES_READONLY_SCOPE,
     GMAIL_COMPOSE_SCOPE,
     GMAIL_LABELS_SCOPE,
     GMAIL_MODIFY_SCOPE,
@@ -44,6 +45,7 @@ from gchat.chat_tools import (
     list_spaces,
     search_messages,
 )
+from gforms.forms_tools import get_form, get_form_response, list_form_responses
 import auth.permissions as permissions_module
 
 
@@ -169,6 +171,43 @@ class TestChatScopes:
         """spaces().get() and spaces().list() need chat.spaces.readonly."""
         assert CHAT_READONLY_SCOPE in tool._required_google_scopes
         assert CHAT_SPACES_READONLY_SCOPE in tool._required_google_scopes
+
+
+def _forms_readonly_permission():
+    set_permissions({"forms": "readonly"})
+
+
+class TestFormsScopes:
+    """Every Forms read tool can authenticate with the scopes forms requests."""
+
+    def teardown_method(self):
+        set_read_only(False)
+        permissions_module._PERMISSIONS = None
+
+    @pytest.mark.parametrize(
+        "configure",
+        [lambda: None, lambda: set_read_only(True), _forms_readonly_permission],
+        ids=["default", "read_only", "forms_readonly_permission"],
+    )
+    @pytest.mark.parametrize(
+        "tool",
+        [get_form, get_form_response, list_form_responses],
+        ids=lambda tool: tool.__name__,
+    )
+    def test_requested_scopes_cover_forms_read_tools(self, configure, tool):
+        configure()
+        assert has_required_scopes(
+            get_scopes_for_tools(["forms"]), tool._required_google_scopes
+        )
+
+    @pytest.mark.parametrize(
+        "tool",
+        [get_form_response, list_form_responses],
+        ids=lambda tool: tool.__name__,
+    )
+    def test_forms_response_tools_request_responses_readonly(self, tool: Any) -> None:
+        """responses().get() and responses().list() need forms.responses.readonly."""
+        assert FORMS_RESPONSES_READONLY_SCOPE in tool._required_google_scopes
 
 
 class TestHasRequiredScopes:
