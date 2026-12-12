@@ -968,8 +968,11 @@ async def modify_doc_text(
 
         if text is not None:
             if end_index is not None and end_index > start_index:
-                # Text was replaced - format the new text
-                format_end = start_index + len(text)
+                # Text was replaced - format the new text, which the index 0
+                # special case above inserted at index 1
+                if start_index == 0 and segment_id is None and tab_id is None:
+                    format_start = 1
+                format_end = format_start + len(text)
             else:
                 # Text was inserted - format the inserted text
                 actual_index = 1 if start_index == 0 else start_index
