@@ -267,6 +267,29 @@ class TestAdvancedPublicToolWiring:
         assert request["text"] == "Header text"
 
     @pytest.mark.asyncio
+    async def test_modify_doc_text_replace_from_zero_formats_all_new_text(
+        self, service: Mock
+    ) -> None:
+        await _unwrap(docs_tools.modify_doc_text)(
+            service=service,
+            user_google_email="user@example.com",
+            document_id="a" * 25,
+            start_index=0,
+            end_index=6,
+            text="Hello",
+            bold=True,
+        )
+
+        call_kwargs = service.documents.return_value.batchUpdate.call_args.kwargs
+        requests = call_kwargs["body"]["requests"]
+
+        assert requests[0]["insertText"]["location"] == {"index": 1}
+        assert requests[2]["updateTextStyle"]["range"] == {
+            "startIndex": 1,
+            "endIndex": 6,
+        }
+
+    @pytest.mark.asyncio
     async def test_update_paragraph_style_allows_zero_start_at_body_beginning(
         self, service
     ):
