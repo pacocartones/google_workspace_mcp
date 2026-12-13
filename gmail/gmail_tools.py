@@ -228,7 +228,9 @@ def _extract_message_bodies(payload):
     html_body = ""
     parts = [payload] if "parts" not in payload else payload.get("parts", [])
 
-    part_queue = list(parts)  # Use a queue for BFS traversal of parts
+    # Walk the parts in document order (depth first): the body comes before any
+    # later sibling, such as a footer a mailing list appends as its own part.
+    part_queue = list(parts)
     while part_queue:
         part = part_queue.pop(0)
         mime_type = part.get("mimeType", "")
@@ -243,9 +245,9 @@ def _extract_message_bodies(payload):
             except Exception as e:
                 logger.warning(f"Failed to decode body part: {e}")
 
-        # Add sub-parts to queue for multipart messages
+        # Visit sub-parts next, before the remaining siblings
         if mime_type.startswith("multipart/") and "parts" in part:
-            part_queue.extend(part.get("parts", []))
+            part_queue[:0] = part.get("parts", [])
 
     # Check the main payload if it has body data directly
     if payload.get("body", {}).get("data"):

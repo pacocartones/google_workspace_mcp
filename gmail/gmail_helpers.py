@@ -640,7 +640,8 @@ async def fetch_attachment_backed_bodies(
                 wanted.discard(mime_type)
                 failures.pop(mime_type, None)
             if mime_type.startswith("multipart/"):
-                pending.extend(part.get("parts") or [])
+                # Document order, as _extract_message_bodies reads the parts
+                pending[:0] = part.get("parts") or []
         errors.extend(failures.values())
     return errors
 
