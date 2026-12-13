@@ -565,6 +565,35 @@ class TestExtractMessageBodies:
         assert bodies["text"] == "Nested text"
         assert bodies["html"] == "<p>Nested HTML</p>"
 
+    def test_prefers_nested_body_over_later_sibling_part(self) -> None:
+        # A mailing list footer added as a second part of multipart/mixed must
+        # not be read as the message body.
+        payload = {
+            "mimeType": "multipart/mixed",
+            "parts": [
+                {
+                    "mimeType": "multipart/alternative",
+                    "parts": [
+                        {
+                            "mimeType": "text/plain",
+                            "body": {"data": _encode("Main body")},
+                        },
+                        {
+                            "mimeType": "text/html",
+                            "body": {"data": _encode("<p>Main body</p>")},
+                        },
+                    ],
+                },
+                {
+                    "mimeType": "text/plain",
+                    "body": {"data": _encode("List footer")},
+                },
+            ],
+        }
+        bodies = _extract_message_bodies(payload)
+        assert bodies["text"] == "Main body"
+        assert bodies["html"] == "<p>Main body</p>"
+
     @pytest.mark.parametrize(
         ("content_type", "raw", "expected"),
         [
@@ -1623,6 +1652,24 @@ async def test_full_export_fetches_attachment_backed_bodies(
 
     with open(_saved_path(result), "rb") as fh:
         assert fh.read().decode() == expected
+
+
+@pytest.mark.asyncio
+async def test_attachment_backed_body_is_read_before_a_later_sibling_part() -> None:
+    footer = {"mimeType": "text/plain", "body": {"data": _encode("List footer")}}
+    service = _stored_body_service(
+        [
+            {"mimeType": "multipart/alternative", "parts": _stored_body_parts()},
+            footer,
+        ]
+    )
+
+    result = await _unwrap(get_gmail_message_content)(
+        service=service, message_id="msg-1", user_google_email="user@example.com"
+    )
+
+    assert result.endswith("\n--- BODY ---\nPlain café")
+    assert "att-text" in _fetched_attachment_ids(service)
 
 
 @pytest.mark.asyncio
