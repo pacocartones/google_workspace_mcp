@@ -198,6 +198,24 @@ def test_raises_instead_of_dropping_an_unreadable_list(field: str, entry: str) -
     )
 
 
+@pytest.mark.parametrize("entry", ["carol@example.com[", "carol@[example.com"])
+@pytest.mark.parametrize("field", ["to", "cc"])
+def test_raises_when_only_part_of_a_list_can_be_read(field: str, entry: str) -> None:
+    target = {"from": "alice@example.com", field: f"bob@example.com, {entry}"}
+
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive(target)
+
+
+def test_accepts_an_empty_group_beside_other_recipients() -> None:
+    header = "undisclosed-recipients:;, Bob <bob@example.com>"
+
+    assert _derive({"from": "alice@example.com", "to": header}) == (
+        "alice@example.com",
+        "Bob <bob@example.com>",
+    )
+
+
 def test_keeps_recipients_before_a_trailing_comma() -> None:
     _, cc = _derive({"from": "alice@example.com", "to": f"{ME}, bob@example.com, "})
 
