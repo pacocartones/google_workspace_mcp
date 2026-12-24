@@ -858,7 +858,7 @@ def _parse_original_recipients(header: str, known: set[str]) -> list[tuple[str, 
     returned = sum(f"{name}{addr}".count("@") for name, addr in recipients)
     if "" in read and header.count("@") > returned:
         # Quoted names, group names and comments address nobody.
-        entries = re.sub(r'\([^()]*\)', " ", header)
+        entries = re.sub(r"\([^()]*\)", " ", header)
         for part in re.split(r'[\s<>()\[\],;:"]+', entries):
             if "@" in part and part.strip("'").lower() not in known | read:
                 raise UserInputError(
