@@ -1687,7 +1687,6 @@ def create_update_section_style_request(
     start_index: int,
     end_index: int,
     *,
-    tab_id: Optional[str] = None,
     margin_top: Optional[float] = None,
     margin_bottom: Optional[float] = None,
     margin_left: Optional[float] = None,
@@ -1723,7 +1722,7 @@ def create_update_section_style_request(
 
     return {
         "updateSectionStyle": {
-            "range": _build_range(start_index, end_index, tab_id),
+            "range": _build_range(start_index, end_index),
             "sectionStyle": section_style,
             "fields": ",".join(fields),
         }
@@ -1734,24 +1733,15 @@ def create_create_header_footer_request(
     section_type: str,
     header_footer_type: str = "DEFAULT",
     section_break_index: Optional[int] = None,
-    tab_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Create a createHeader/createFooter request.
-
-    Only sectionBreakLocation carries a tab ID, so a tab-wide header or footer
-    points at the tab's first section break, which applies to its DocumentStyle.
-    """
+    """Create a createHeader/createFooter request."""
     header_footer_type_upper = header_footer_type.upper()
     if header_footer_type_upper == "FIRST_PAGE_ONLY":
         header_footer_type_upper = "DEFAULT"
 
     request: Dict[str, Any] = {"type": header_footer_type_upper}
-    if tab_id and section_break_index is None:
-        section_break_index = 0
     if section_break_index is not None:
         request["sectionBreakLocation"] = {"index": section_break_index}
-        if tab_id:
-            request["sectionBreakLocation"]["tabId"] = tab_id
 
     if section_type == "header":
         return {"createHeader": request}
