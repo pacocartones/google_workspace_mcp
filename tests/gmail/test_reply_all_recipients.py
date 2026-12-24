@@ -207,12 +207,13 @@ def test_raises_when_only_part_of_a_list_can_be_read(field: str, entry: str) -> 
         _derive(target)
 
 
-def test_accepts_an_empty_group_beside_other_recipients() -> None:
-    header = "undisclosed-recipients:;, Bob <bob@example.com>"
+@pytest.mark.parametrize("bob", ["Bob <bob@example.com>", '"B @ X" <bob@example.com>'])
+def test_accepts_an_empty_group_beside_other_recipients(bob: str) -> None:
+    header = f"undisclosed-recipients:;, {bob}"
 
     assert _derive({"from": "alice@example.com", "to": header}) == (
         "alice@example.com",
-        "Bob <bob@example.com>",
+        bob,
     )
 
 
