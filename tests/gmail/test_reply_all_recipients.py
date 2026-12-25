@@ -210,6 +210,57 @@ def test_raises_when_only_part_of_a_list_can_be_read(field: str, entry: str) -> 
         _derive(target)
 
 
+@pytest.mark.parametrize(
+    "header",
+    [
+        f'"Alice (" alice@example.com, carol@example.com[, "Me )" <{ME}>',
+        f"Bob :( <bob@example.com>, carol@example.com, Me :) <{ME}>",
+        f'"bob@example.com" <>, {ME}',
+        '"Dan <dan@example.com>, "Ann" <ann@example.com>',
+        '"Carol carol@example.com" <bob@example.com>, carol@example.com[',
+        "Carol (carol@example.com), Bob <bob@example.com>",
+        "bob@example.com, carol@[ ",
+        "(" * 900 + "bob@example.com",
+    ],
+    ids=[
+        "quoted parentheses",
+        "unquoted parentheses",
+        "address only in the name",
+        "unclosed quote",
+        "address also in another name",
+        "address only in a comment",
+        "address cut off",
+        "nested parentheses",
+    ],
+)
+@pytest.mark.parametrize("field", ["to", "cc"])
+def test_raises_when_odd_punctuation_hides_somebody(field: str, header: str) -> None:
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive({"from": "alice@example.com", field: header})
+
+
+def test_raises_for_an_at_sign_in_a_group_name_only_on_a_long_list() -> None:
+    people = [f"user{i:03}@example.com" for i in range(250)]
+    short = ", ".join(people[:150])
+    group = '"Team @ Work":;'
+
+    assert _derive({"from": "alice@example.com", "to": f"{short}, {group}"}) == (
+        "alice@example.com",
+        short,
+    )
+    # The strict parser is not run on more than 4096 characters.
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive({"from": "alice@example.com", "to": f"{', '.join(people)}, {group}"})
+
+
+def test_keeps_everybody_on_a_long_list_beside_an_unreadable_own_address() -> None:
+    people = ", ".join(f"user{i:03}@example.com" for i in range(250))
+
+    _, cc = _derive({"from": "alice@example.com", "to": f"{people}, {ME}["})
+
+    assert cc == people
+
+
 @pytest.mark.parametrize("group", ["undisclosed-recipients", '"Team @ Work"'])
 @pytest.mark.parametrize("bob", ["Bob <bob@example.com>", '"B @ X" <bob@example.com>'])
 def test_accepts_an_empty_group_beside_other_recipients(bob: str, group: str) -> None:
@@ -230,6 +281,36 @@ def test_accepts_an_at_sign_in_a_name_beside_an_unreadable_own_address(
     _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
 
     assert cc == '"B @ X" <bob@example.com>'
+
+
+def test_accepts_escaped_quotes_in_a_name_beside_an_unreadable_own_address() -> None:
+    bob = '"A \\"B@X\\" C" <bob@example.com>'
+
+    _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
+
+    assert cc == bob
+
+
+def test_accepts_an_at_sign_in_a_comment_of_a_valid_list() -> None:
+    target = {"from": "alice@example.com", "to": f"Me (Sales, B @ X) <{ME}>"}
+
+    assert _derive(target) == ("alice@example.com", None)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("ME@Example.com <ME@Example.com>", None),
+        ("Me (Sales, EU) <ME@Example.com>", None),
+        ("Bob@Example.com, bob@example.com[", "Bob@Example.com"),
+    ],
+)
+def test_ignores_case_when_looking_for_unread_addresses(
+    header: str, expected: str | None
+) -> None:
+    _, cc = _derive({"from": "alice@example.com", "to": header})
+
+    assert cc == expected
 
 
 def test_keeps_recipients_before_a_trailing_comma() -> None:

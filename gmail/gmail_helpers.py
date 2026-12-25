@@ -847,25 +847,39 @@ def _parse_original_recipients(header: str, known: set[str]) -> list[tuple[str, 
     """Return the ``(name, addr)`` pairs of one header of the original message.
 
     One malformed entry makes ``getaddresses`` return no address for the whole list,
-    or an empty one in its place, so raise ``UserInputError`` instead of leaving people
-    off the reply. A list whose other addresses are all `known`, already on the reply
-    or excluded from it, is no error.
+    or leave out some of it, so raise ``UserInputError`` instead of leaving people off
+    the reply. A list whose other addresses are all `known`, already on the reply or
+    excluded from it, is no error.
     """
     # A trailing comma alone is enough for getaddresses to give up.
     recipients = getaddresses([header.strip(", \t\r\n")])
-    read = {addr.lower() for _name, addr in recipients}
-    # An "@" in a display name that was read comes back with it: nobody is lost there.
-    returned = sum(f"{name}{addr}".count("@") for name, addr in recipients)
-    if "" in read and header.count("@") > returned:
-        # Quoted names, group names and comments address nobody.
-        entries = re.sub(r'"[^"]*"(?=\s*[<:])|\([^()]*\)', " ", header)
-        for part in re.split(r'[\s<>()\[\],;:"]+', entries):
-            if "@" in part and part.strip("'").lower() not in known | read:
-                raise UserInputError(
-                    f"Could not read the recipients {header!r} of the original message. "
-                    "Pass 'to' and 'cc' explicitly without 'reply_all'."
-                )
+    # Every word with an "@" has to come back in somebody's name or address.
+    unread = _words_with_at_sign(header) - _words_with_at_sign(
+        " ".join(f"{name} {addr}" for name, addr in recipients if "@" in addr)
+    )
+    missing = set(unread)
+    # The strict parser tells group names and comments, which address nobody, from
+    # people. It is slow on long lists, so there every unread word counts.
+    if unread and len(header) <= 4096:
+        try:
+            groups = parse_address_list(header)
+            missing = {addr.lower() for _name, group in groups for _n, addr in group}
+        except Exception:
+            # Not a valid list, or one that crashes the standard library parser, as
+            # "carol@[" can: every unread word counts.
+            pass
+    if missing - known - {addr.lower() for _name, addr in recipients}:
+        raise UserInputError(
+            f"Could not read the recipients {header!r} of the original message. "
+            "Pass 'to' and 'cc' explicitly without 'reply_all'."
+        )
     return recipients
+
+
+def _words_with_at_sign(text: str) -> Counter[str]:
+    """Count the words of `text` that have an "@", split at address punctuation."""
+    words = re.split(r'[\s<>()\[\],;:"\\]+', text)
+    return Counter(word.strip("'").lower() for word in words if "@" in word)
 
 
 def _format_recipient(name: str, addr: str) -> str:
