@@ -860,7 +860,7 @@ def _parse_original_recipients(header: str, known: set[str]) -> list[tuple[str, 
         # Quoted names, group names and comments address nobody. Other quoted text is
         # matched too, and kept, so that a parenthesis in it does not start a comment.
         entries = re.sub(
-            r'("(?:\\.|[^"\\])*")(?!\s*[<:])|"(?:\\.|[^"\\])*"|\([^()]*\)',
+            r'("[^"]*")(?!\s*[<:])|"[^"]*"|\([^()]*\)',
             lambda match: match[1] or " ",
             header,
         )
