@@ -210,6 +210,17 @@ def test_raises_when_only_part_of_a_list_can_be_read(field: str, entry: str) -> 
         _derive(target)
 
 
+@pytest.mark.parametrize("name", ['"Alice ("', r'"A \" ("'])
+@pytest.mark.parametrize("field", ["to", "cc"])
+def test_raises_when_names_with_parentheses_surround_an_unreadable_entry(
+    field: str, name: str
+) -> None:
+    header = f'{name} alice@example.com, carol@example.com[, "Me )" <{ME}>'
+
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive({"from": "alice@example.com", field: header})
+
+
 @pytest.mark.parametrize("group", ["undisclosed-recipients", '"Team @ Work"'])
 @pytest.mark.parametrize("bob", ["Bob <bob@example.com>", '"B @ X" <bob@example.com>'])
 def test_accepts_an_empty_group_beside_other_recipients(bob: str, group: str) -> None:
@@ -230,6 +241,14 @@ def test_accepts_an_at_sign_in_a_name_beside_an_unreadable_own_address(
     _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
 
     assert cc == '"B @ X" <bob@example.com>'
+
+
+def test_accepts_an_at_sign_between_escaped_quotes_in_a_name() -> None:
+    bob = r'"A \"B @ X\" C" <bob@example.com>'
+
+    _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
+
+    assert cc == bob
 
 
 def test_keeps_recipients_before_a_trailing_comma() -> None:
