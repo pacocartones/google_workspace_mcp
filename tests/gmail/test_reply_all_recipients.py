@@ -9,8 +9,9 @@ from typing import Mapping
 import pytest
 
 from core.utils import UserInputError
+from gmail import gmail_helpers
 from gmail.gmail_helpers import _derive_reply_all_recipients
-from gmail.gmail_web_mime import format_address_list
+from gmail.gmail_web_mime import AddressGroup, format_address_list, parse_address_list
 
 ME = "me@example.com"
 
@@ -210,6 +211,49 @@ def test_raises_when_only_part_of_a_list_can_be_read(field: str, entry: str) -> 
         _derive(target)
 
 
+@pytest.mark.parametrize(
+    "header",
+    [
+        f'"Alice (" alice@example.com, carol@example.com[, "Me )" <{ME}>',
+        f"Bob :( <bob@example.com>, carol@example.com, Me :) <{ME}>",
+        f'"bob@example.com" <>, {ME}',
+        '"Dan <dan@example.com>, "Ann" <ann@example.com>',
+        '"Carol carol@example.com" <bob@example.com>, carol@example.com[',
+        "(" * 900 + "bob@example.com",
+    ],
+    ids=[
+        "quoted parentheses",
+        "unquoted parentheses",
+        "address only in the name",
+        "unclosed quote",
+        "address also in another name",
+        "nested parentheses",
+    ],
+)
+@pytest.mark.parametrize("field", ["to", "cc"])
+def test_raises_when_odd_punctuation_hides_somebody(field: str, header: str) -> None:
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive({"from": "alice@example.com", field: header})
+
+
+def test_does_not_run_the_strict_parser_on_a_long_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parsed: list[str] = []
+
+    def parse(value: str) -> list[AddressGroup]:
+        parsed.append(value)
+        return parse_address_list(value)
+
+    monkeypatch.setattr(gmail_helpers, "parse_address_list", parse)
+    people = ", ".join(f"user{i}@example.com" for i in range(60))
+    header = f"{people}, carol@example.com["
+
+    with pytest.raises(UserInputError, match="Could not read the recipients"):
+        _derive({"from": "alice@example.com", "to": header})
+    assert header not in parsed
+
+
 @pytest.mark.parametrize("group", ["undisclosed-recipients", '"Team @ Work"'])
 @pytest.mark.parametrize("bob", ["Bob <bob@example.com>", '"B @ X" <bob@example.com>'])
 def test_accepts_an_empty_group_beside_other_recipients(bob: str, group: str) -> None:
@@ -230,6 +274,20 @@ def test_accepts_an_at_sign_in_a_name_beside_an_unreadable_own_address(
     _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
 
     assert cc == '"B @ X" <bob@example.com>'
+
+
+def test_accepts_escaped_quotes_in_a_name_beside_an_unreadable_own_address() -> None:
+    bob = '"A \\"B@X\\" C" <bob@example.com>'
+
+    _, cc = _derive({"from": "alice@example.com", "to": f"{bob}, {ME}["})
+
+    assert cc == bob
+
+
+def test_accepts_an_at_sign_in_a_comment_of_a_valid_list() -> None:
+    target = {"from": "alice@example.com", "to": f"Me (Sales, B @ X) <{ME}>"}
+
+    assert _derive(target) == ("alice@example.com", None)
 
 
 def test_keeps_recipients_before_a_trailing_comma() -> None:
