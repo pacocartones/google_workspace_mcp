@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit py fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/r33-RA1-proof-base"]
+permissions:
+  contents: read
+env:
+  KIT: py
+  BASE: "a8259998fae41e42771ac5f7a56aa0b0c9eaf8bd"
+  RED: "6bfa50ce60d7401d350760e2b3175f8613a12a79"
+  GREEN: "110232683fde5d866f165ab03d8d29d05a7d45cd"
+  REVERT: "34745e3242abc630aa9dca56dc7a6e2e51df2fa2"
+  MUTATION: ""
+  SETUP: "python -m pip install -q uv && uv sync --extra test --locked"
+  RUNNER: "uv run pytest"
+  TEST: "tests/gmail/test_reply_all_recipients.py"
+  REASON: "DID NOT RAISE"
+  REPEAT: "10"
+  SUITE: "uvx ruff@0.15.22 check && uvx ruff@0.15.22 format --check && uv run pytest"
+  CASES: "cases.py"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "110232683fde5d866f165ab03d8d29d05a7d45cd", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.11"}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
