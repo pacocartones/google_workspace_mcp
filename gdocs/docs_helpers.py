@@ -946,8 +946,7 @@ def create_format_text_request(
         small_caps,
     )
 
-    # clear_link resets a field: it is in the mask with nothing in the style.
-    if not fields:
+    if not text_style:
         return None
 
     return {
